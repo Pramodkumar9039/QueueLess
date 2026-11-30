@@ -1,19 +1,163 @@
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const { Server } = require("socket.io");
+const Organization = require("./models/Organization");
 const Queue = require("./models/Queue");
 const Token = require("./models/Token");
 const User = require("./models/User");
-const { canManageQueue } = require("./utils/authorization");
+const {
+  canManageOrganization,
+  canManageQueue,
+} = require("./utils/authorization");
 const logger = require("./utils/logger");
 
 const queueRoomName = (queueId) =>
   `queue_${new mongoose.Types.ObjectId(queueId).toString()}`;
 
+const organizationRoomName = (organizationId) =>
+  `organization_${new mongoose.Types.ObjectId(organizationId).toString()}`;
+
 const acknowledge = (callback, response) => {
   if (typeof callback === "function") {
     callback(response);
   }
+};
+
+const findAuthorizedOrganization = async (organizationId, user) => {
+  const organization = await Organization.findById(organizationId);
+
+  if (!organization) {
+    return {
+      organization: null,
+      error: {
+        code: "ORGANIZATION_NOT_FOUND",
+        message: "Organization not found",
+      },
+    };
+  }
+
+  if (organization.isActive !== true) {
+    return {
+      organization: null,
+      error: {
+        code: "ORGANIZATION_INACTIVE",
+        message: "Organization is inactive",
+      },
+    };
+  }
+
+  const isAuthorized = await canManageOrganization(
+    organization._id.toString(),
+    user
+  );
+
+  if (!isAuthorized) {
+    return {
+      organization: null,
+      error: {
+        code: "FORBIDDEN",
+        message: "Not authorized to access this organization",
+      },
+    };
+  }
+
+  return { organization, error: null };
+};
+
+const registerOrganizationSocketHandlers = (socket) => {
+  socket.on("organization:join", async (organizationId, callback) => {
+    if (
+      typeof organizationId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(organizationId)
+    ) {
+      return acknowledge(callback, {
+        success: false,
+        error: {
+          code: "INVALID_ORGANIZATION_ID",
+          message: "Invalid organization ID",
+        },
+      });
+    }
+
+    try {
+      const canonicalOrganizationId = new mongoose.Types.ObjectId(
+        organizationId
+      ).toString();
+      const result = await findAuthorizedOrganization(
+        canonicalOrganizationId,
+        socket.data.user
+      );
+
+      if (!result.organization) {
+        return acknowledge(callback, {
+          success: false,
+          error: result.error,
+        });
+      }
+
+      await socket.join(
+        organizationRoomName(result.organization._id.toString())
+      );
+      return acknowledge(callback, { success: true });
+    } catch (error) {
+      logger.error("Socket organization join failed", {
+        errorName: error.name || "Error",
+      });
+      return acknowledge(callback, {
+        success: false,
+        error: {
+          code: "INTERNAL_ERROR",
+          message: "Unable to join organization",
+        },
+      });
+    }
+  });
+
+  socket.on("organization:leave", async (organizationId, callback) => {
+    if (
+      typeof organizationId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(organizationId)
+    ) {
+      return acknowledge(callback, {
+        success: false,
+        error: {
+          code: "INVALID_ORGANIZATION_ID",
+          message: "Invalid organization ID",
+        },
+      });
+    }
+
+    try {
+      const canonicalOrganizationId = new mongoose.Types.ObjectId(
+        organizationId
+      ).toString();
+      const roomName = organizationRoomName(canonicalOrganizationId);
+
+      if (!socket.rooms.has(roomName)) {
+        return acknowledge(callback, {
+          success: false,
+          error: {
+            code: "FORBIDDEN",
+            message: "Socket is not in this organization room",
+          },
+        });
+      }
+
+      await socket.leave(roomName);
+      return acknowledge(callback, { success: true });
+    } catch (error) {
+      logger.error("Socket organization leave failed", {
+        errorName: error.name || "Error",
+      });
+      return acknowledge(callback, {
+        success: false,
+        error: {
+          code: "INTERNAL_ERROR",
+          message: "Unable to leave organization",
+        },
+      });
+    }
+  });
 };
 
 const registerQueueSocketHandlers = (socket) => {
@@ -116,6 +260,11 @@ const registerQueueSocketHandlers = (socket) => {
   });
 };
 
+const registerSocketHandlers = (socket) => {
+  registerQueueSocketHandlers(socket);
+  registerOrganizationSocketHandlers(socket);
+};
+
 const createSocketAuthMiddleware = () => async (socket, next) => {
   const token = socket.handshake.auth?.token;
 
@@ -170,7 +319,7 @@ const setupSocketServer = (httpServer, app) => {
   });
 
   io.use(createSocketAuthMiddleware());
-  io.on("connection", registerQueueSocketHandlers);
+  io.on("connection", registerSocketHandlers);
   app.set("io", io);
 
   return io;
@@ -179,5 +328,6 @@ const setupSocketServer = (httpServer, app) => {
 module.exports = {
   createSocketAuthMiddleware,
   registerQueueSocketHandlers,
+  registerOrganizationSocketHandlers,
   setupSocketServer,
 };
