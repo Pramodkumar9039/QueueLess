@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Token = require("../models/Token");
 const Queue = require("../models/Queue");
 const { canManageQueue } = require("../utils/authorization");
+const { emitQueueEvent } = require("../socket");
 
 // Populate queue, service and organization details.
 const populateTokenDetails = (query) =>
@@ -78,6 +79,12 @@ const createToken = async (req, res) => {
         queue: updatedQueue._id,
         customer: customerId,
         tokenNumber: updatedQueue.lastTokenNumber,
+      });
+
+      emitQueueEvent(req.app.get("io"), updatedQueue._id, "token:created", {
+        queueId: updatedQueue._id.toString(),
+        tokenId: newToken._id.toString(),
+        status: "waiting",
       });
 
       return res.status(201).json({
@@ -474,6 +481,12 @@ const callNextCustomer = async (req, res) => {
       });
     }
 
+    emitQueueEvent(req.app.get("io"), queue._id, "token:called", {
+      queueId: queue._id.toString(),
+      tokenId: outcome.token._id.toString(),
+      status: "serving",
+    });
+
     return res.status(200).json({
       message: "Next customer called successfully",
       token: outcome.token,
@@ -564,6 +577,12 @@ const completeToken = async (req, res) => {
 
     token.status = "completed";
     await token.save();
+
+    emitQueueEvent(req.app.get("io"), queue._id, "token:completed", {
+      queueId: queue._id.toString(),
+      tokenId: token._id.toString(),
+      status: "completed",
+    });
 
     return res.status(200).json({
       message: "Token completed successfully",

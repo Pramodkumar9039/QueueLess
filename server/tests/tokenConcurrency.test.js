@@ -25,6 +25,25 @@ app.use(express.json());
 app.use("/api/tokens", tokenRoutes);
 app.use("/api/queues", queueRoutes);
 
+let socketEvents;
+
+const createIo = (onEmit = () => {}) => ({
+  to: (room) => {
+    const rooms = [room];
+    const broadcaster = {
+      to: (nextRoom) => {
+        rooms.push(nextRoom);
+        return broadcaster;
+      },
+      emit: (event, payload) => {
+        socketEvents.push({ rooms: [...rooms], event, payload });
+        onEmit();
+      },
+    };
+    return broadcaster;
+  },
+});
+
 let replSet;
 let organization;
 let service;
@@ -144,6 +163,11 @@ afterEach(async () => {
   queue = await createQueue();
 });
 
+beforeEach(() => {
+  socketEvents = [];
+  app.set("io", createIo());
+});
+
 afterAll(async () => {
   await mongoose.disconnect();
   await replSet.stop();
@@ -164,6 +188,239 @@ describe("token concurrency and authorization", () => {
     const serving = await Token.find({ queue: queue._id, status: "serving" });
     expect(serving).toHaveLength(1);
     expect(serving[0].tokenNumber).toBe(1);
+  });
+
+  describe("Socket.IO event broadcasting", () => {
+    test("notifies the queue room after token creation with a minimal payload", async () => {
+      const response = await request(app)
+        .post("/api/tokens")
+        .set("Authorization", authHeader(customerOne))
+        .send({ queueId: queue._id.toString() });
+
+      expect(response.status).toBe(201);
+      expect(socketEvents).toEqual([
+        {
+          rooms: [`queue_${queue._id}`],
+          event: "token:created",
+          payload: {
+            queueId: queue._id.toString(),
+            tokenId: response.body.token._id,
+            status: "waiting",
+          },
+        },
+      ]);
+    });
+
+    test("does not notify a queue room when token creation fails", async () => {
+      const createTokenSpy = jest
+        .spyOn(Token, "create")
+        .mockRejectedValueOnce(new Error("Token write failed"));
+
+      try {
+        const response = await request(app)
+          .post("/api/tokens")
+          .set("Authorization", authHeader(customerOne))
+          .send({ queueId: queue._id.toString() });
+
+        expect(response.status).toBe(500);
+        expect(socketEvents).toEqual([]);
+      } finally {
+        createTokenSpy.mockRestore();
+      }
+    });
+
+    test("does not disrupt token creation when Socket.IO is unavailable", async () => {
+      app.set("io", undefined);
+
+      const response = await request(app)
+        .post("/api/tokens")
+        .set("Authorization", authHeader(customerOne))
+        .send({ queueId: queue._id.toString() });
+
+      expect(response.status).toBe(201);
+      expect(await Token.countDocuments({ customer: customerOne._id })).toBe(1);
+    });
+
+    test("notifies the queue room after call-next transaction commit", async () => {
+      await createWaitingToken(customerOne, queue, 1);
+      const originalTransaction =
+        mongoose.connection.transaction.bind(mongoose.connection);
+      let transactionCommitted = false;
+      let emittedBeforeCommit = false;
+      const transactionSpy = jest
+        .spyOn(mongoose.connection, "transaction")
+        .mockImplementation(async (callback, options) => {
+          const outcome = await originalTransaction(callback, options);
+          transactionCommitted = true;
+          return outcome;
+        });
+      app.set(
+        "io",
+        createIo(() => {
+          emittedBeforeCommit = !transactionCommitted;
+        })
+      );
+
+      try {
+        const response = await request(app)
+          .post(`/api/tokens/queue/${queue._id}/call-next`)
+          .set("Authorization", authHeader(staff));
+
+        expect(response.status).toBe(200);
+        expect(transactionCommitted).toBe(true);
+        expect(emittedBeforeCommit).toBe(false);
+        expect(socketEvents).toEqual([
+          {
+            rooms: [`queue_${queue._id}`],
+            event: "token:called",
+            payload: {
+              queueId: queue._id.toString(),
+              tokenId: response.body.token._id,
+              status: "serving",
+            },
+          },
+        ]);
+      } finally {
+        transactionSpy.mockRestore();
+      }
+    });
+
+    test("does not notify a queue room when call-next transaction fails", async () => {
+      await createWaitingToken(customerOne, queue, 1);
+      const transactionSpy = jest
+        .spyOn(mongoose.connection, "transaction")
+        .mockRejectedValueOnce(new Error("Transaction failed"));
+
+      try {
+        const response = await request(app)
+          .post(`/api/tokens/queue/${queue._id}/call-next`)
+          .set("Authorization", authHeader(staff));
+
+        expect(response.status).toBe(500);
+        expect(socketEvents).toEqual([]);
+      } finally {
+        transactionSpy.mockRestore();
+      }
+    });
+
+    test("notifies the queue room after token completion", async () => {
+      const token = await createWaitingToken(customerOne, queue, 1);
+      token.status = "serving";
+      await token.save();
+
+      const response = await request(app)
+        .patch(`/api/tokens/${token._id}/complete`)
+        .set("Authorization", authHeader(staff));
+
+      expect(response.status).toBe(200);
+      expect(socketEvents).toEqual([
+        {
+          rooms: [`queue_${queue._id}`],
+          event: "token:completed",
+          payload: {
+            queueId: queue._id.toString(),
+            tokenId: token._id.toString(),
+            status: "completed",
+          },
+        },
+      ]);
+    });
+
+    test("does not notify a queue room when token completion fails", async () => {
+      const token = await createWaitingToken(customerOne, queue, 1);
+      token.status = "serving";
+      await token.save();
+      const saveSpy = jest
+        .spyOn(Token.prototype, "save")
+        .mockRejectedValueOnce(new Error("Token update failed"));
+
+      try {
+        const response = await request(app)
+          .patch(`/api/tokens/${token._id}/complete`)
+          .set("Authorization", authHeader(staff));
+
+        expect(response.status).toBe(500);
+        expect(socketEvents).toEqual([]);
+      } finally {
+        saveSpy.mockRestore();
+      }
+    });
+
+    test("notifies queue and organization rooms when queue status changes", async () => {
+      queue.date = new Date().toISOString().slice(0, 10);
+      await queue.save();
+
+      const pausedResponse = await request(app)
+        .patch(`/api/queues/service/${service._id}/status`)
+        .set("Authorization", authHeader(staff))
+        .send({ status: "paused" });
+      const resumedResponse = await request(app)
+        .patch(`/api/queues/service/${service._id}/status`)
+        .set("Authorization", authHeader(staff))
+        .send({ status: "open" });
+
+      expect(pausedResponse.status).toBe(200);
+      expect(resumedResponse.status).toBe(200);
+      expect(socketEvents).toEqual([
+        {
+          rooms: [`queue_${queue._id}`, `organization_${organization._id}`],
+          event: "queue:status_changed",
+          payload: {
+            queueId: queue._id.toString(),
+            status: "paused",
+          },
+        },
+        {
+          rooms: [`queue_${queue._id}`, `organization_${organization._id}`],
+          event: "queue:status_changed",
+          payload: {
+            queueId: queue._id.toString(),
+            status: "open",
+          },
+        },
+      ]);
+    });
+
+    test("notifies organization and queue rooms when a queue is created open", async () => {
+      const response = await request(app).get(
+        `/api/queues/service/${service._id}`
+      );
+
+      expect(response.status).toBe(200);
+      expect(socketEvents).toEqual([
+        {
+          rooms: [
+            `queue_${response.body.queue._id}`,
+            `organization_${organization._id}`,
+          ],
+          event: "queue:status_changed",
+          payload: {
+            queueId: response.body.queue._id,
+            status: "open",
+          },
+        },
+      ]);
+    });
+
+    test("does not notify rooms when queue status persistence fails", async () => {
+      queue.date = new Date().toISOString().slice(0, 10);
+      await queue.save();
+      const saveSpy = jest
+        .spyOn(Queue.prototype, "save")
+        .mockRejectedValueOnce(new Error("Queue update failed"));
+
+      try {
+        const response = await request(app)
+          .patch(`/api/queues/service/${service._id}/status`)
+          .set("Authorization", authHeader(staff))
+          .send({ status: "paused" });
+
+        expect(response.status).toBe(500);
+        expect(socketEvents).toEqual([]);
+      } finally {
+        saveSpy.mockRestore();
+      }
+    });
   });
 
   test("returns 409 while another token is serving", async () => {

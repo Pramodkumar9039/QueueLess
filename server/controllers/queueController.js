@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Queue = require("../models/Queue");
 const Service = require("../models/Service");
 const { canManageService } = require("../utils/authorization");
+const { emitQueueEvent } = require("../socket");
 
 // Get or create today's queue for a service (public)
 const getOrCreateQueue = async (req, res) => {
@@ -31,6 +32,7 @@ const getOrCreateQueue = async (req, res) => {
       service: service._id,
       date,
     });
+    let createdQueue = false;
 
     if (!queue) {
       try {
@@ -38,6 +40,7 @@ const getOrCreateQueue = async (req, res) => {
           service: service._id,
           date,
         });
+        createdQueue = true;
       } catch (error) {
         if (error.code !== 11000) {
           throw error;
@@ -48,6 +51,19 @@ const getOrCreateQueue = async (req, res) => {
           date,
         });
       }
+    }
+
+    if (createdQueue) {
+      emitQueueEvent(
+        req.app.get("io"),
+        queue._id,
+        "queue:status_changed",
+        {
+          queueId: queue._id.toString(),
+          status: queue.status,
+        },
+        service.organization
+      );
     }
 
     return res.status(200).json({
@@ -120,8 +136,22 @@ const updateQueueStatus = async (req, res) => {
       });
     }
 
+    const statusChanged = queue.status !== status;
     queue.status = status;
     await queue.save();
+
+    if (statusChanged) {
+      emitQueueEvent(
+        req.app.get("io"),
+        queue._id,
+        "queue:status_changed",
+        {
+          queueId: queue._id.toString(),
+          status,
+        },
+        service.organization
+      );
+    }
 
     return res.status(200).json({
       message:

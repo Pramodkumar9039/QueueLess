@@ -17,6 +17,27 @@ const queueRoomName = (queueId) =>
 const organizationRoomName = (organizationId) =>
   `organization_${new mongoose.Types.ObjectId(organizationId).toString()}`;
 
+const emitQueueEvent = (io, queueId, eventName, payload, organizationId) => {
+  if (!io) {
+    return;
+  }
+
+  try {
+    let broadcaster = io.to(queueRoomName(queueId));
+
+    if (organizationId) {
+      broadcaster = broadcaster.to(organizationRoomName(organizationId));
+    }
+
+    broadcaster.emit(eventName, payload);
+  } catch (error) {
+    logger.error("Socket event broadcast failed", {
+      eventName,
+      errorName: error.name || "Error",
+    });
+  }
+};
+
 const acknowledge = (callback, response) => {
   if (typeof callback === "function") {
     callback(response);
@@ -327,6 +348,9 @@ const setupSocketServer = (httpServer, app) => {
 
 module.exports = {
   createSocketAuthMiddleware,
+  emitQueueEvent,
+  organizationRoomName,
+  queueRoomName,
   registerQueueSocketHandlers,
   registerOrganizationSocketHandlers,
   setupSocketServer,
