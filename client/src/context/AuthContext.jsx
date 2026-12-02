@@ -6,6 +6,7 @@ import {
   useEffect,
 } from "react";
 import api from "../api/axios";
+import { connectSocket, disconnectSocket } from "../socket";
 
 const AuthContext = createContext(null);
 
@@ -29,6 +30,16 @@ export const AuthProvider = ({ children }) => {
     } else {
       delete api.defaults.headers.common.Authorization;
     }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      disconnectSocket();
+      return undefined;
+    }
+
+    const activeSocket = connectSocket(token);
+    return () => disconnectSocket(activeSocket);
   }, [token]);
 
   // Login
@@ -59,6 +70,8 @@ export const AuthProvider = ({ children }) => {
 
   // Logout
   const logout = () => {
+    disconnectSocket();
+
     localStorage.removeItem("token");
     localStorage.removeItem("user");
 
