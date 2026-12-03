@@ -1,7 +1,8 @@
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import SocketStatus from "./SocketStatus";
 import {
   FiSearch,
   FiBell,
@@ -49,6 +50,8 @@ const Topbar = () => {
 
       {/* Right side */}
       <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+
+        <SocketStatus />
 
         {/* Search */}
         <div className="hidden w-[220px] items-center gap-2 rounded-lg border border-[#E5EBF3] bg-[#F8FAFD] px-3 py-2.5 md:flex lg:w-[280px]">
