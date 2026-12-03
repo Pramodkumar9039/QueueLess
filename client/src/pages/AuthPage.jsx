@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/axios";
+import ThemeToggle from "../components/ThemeToggle";
 
 const AuthPage = ({ initialTab = "login" }) => {
   const navigate = useNavigate();
@@ -125,6 +126,9 @@ const AuthPage = ({ initialTab = "login" }) => {
 
   return (
     <main className="relative flex min-h-[calc(100vh-60px)] items-center justify-center overflow-hidden bg-gradient-to-br from-[#f1f6fc] via-[#e9f2fc] to-[#f8fbff] px-3 py-5">
+      <div className="absolute right-4 top-4 z-10">
+        <ThemeToggle />
+      </div>
       <div className="pointer-events-none absolute -bottom-16 -left-12 h-40 w-40 rounded-full bg-blue-300/40 blur-3xl" />
       <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-sky-200/50 blur-3xl" />
 

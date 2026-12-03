@@ -2,12 +2,8 @@
 import React, { useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import {
-  FiSearch,
-  FiBell,
-  FiChevronDown,
-  FiUser,
-} from "react-icons/fi";
+import { FiSearch, FiBell, FiChevronDown, FiUser } from "react-icons/fi";
+import ThemeToggle from "./ThemeToggle";
 
 const Topbar = () => {
   const { user, isAuthenticated } = useAuth();
@@ -49,6 +45,9 @@ const Topbar = () => {
 
       {/* Right side */}
       <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+
+        {/* Theme */}
+        <ThemeToggle />
 
         {/* Search */}
         <div className="hidden w-[220px] items-center gap-2 rounded-lg border border-[#E5EBF3] bg-[#F8FAFD] px-3 py-2.5 md:flex lg:w-[280px]">

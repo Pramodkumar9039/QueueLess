@@ -2,6 +2,7 @@
 import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import ThemeToggle from "./ThemeToggle";
 
 const Navbar = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -52,6 +53,7 @@ const Navbar = () => {
 
         {/* Authentication actions */}
         <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+          <ThemeToggle />
           {isAuthenticated ? (
             <>
               <span className="hidden max-w-[160px] truncate text-[13px] font-medium text-[#46546A] lg:block">

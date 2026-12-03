@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ThemeProvider } from "./context/ThemeContext";
 
 import Home from "./pages/Home";
 import Register from "./pages/Register";
@@ -48,8 +49,9 @@ const AdminRoute = () => {
 const App = () => {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Routes>
+      <ThemeProvider>
+        <AuthProvider>
+          <Routes>
 
           {/* Authentication pages - without sidebar */}
           <Route path="/register" element={<Register />} />
@@ -106,7 +108,8 @@ const App = () => {
           <Route path="*" element={<Navigate to="/" replace />} />
 
         </Routes>
-      </AuthProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   );
 };
