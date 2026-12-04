@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/axios";
+import LoadingSpinner from "../components/LoadingSpinner";
 
 const categories = [
   "All Places",
@@ -347,9 +348,7 @@ const Home = () => {
 
           {/* Loading */}
           {loading && (
-            <div className="py-10 text-center text-sm text-[#71809A]">
-              Loading organizations...
-            </div>
+            <LoadingSpinner message="Loading organizations..." />
           )}
 
           {/* Error */}
