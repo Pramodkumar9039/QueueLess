@@ -1,6 +1,5 @@
 
 const mongoose = require('mongoose');
-const require = ('require');
 const OrganizationSchema = new mongoose.Schema(
   {
     name: {

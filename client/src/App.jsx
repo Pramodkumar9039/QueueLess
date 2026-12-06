@@ -19,6 +19,7 @@ import JoinQueue from "./pages/JoinQueue";
 import QueueSuccess from "./pages/QueueSuccess";
 import StaffDashboard from "./pages/StaffDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import NotFound from "./pages/NotFound";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import MainLayout from "./components/MainLayout";
@@ -102,8 +103,7 @@ const App = () => {
 
           </Route>
 
-          {/* Unknown URLs return to Home */}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
 
         </Routes>
       </AuthProvider>
