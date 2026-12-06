@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { FaArrowUp } from "react-icons/fa";
 import api from "../api/axios";
 import LoadingSpinner from "../components/LoadingSpinner";
 
@@ -102,6 +103,16 @@ const Home = () => {
   const [serviceCounts, setServiceCounts] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => setShowBackToTop(window.scrollY > 300);
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   // Fetch organizations from backend
   useEffect(() => {
@@ -486,6 +497,16 @@ const Home = () => {
         </p>
       </section>
 
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="Back to top"
+          className="fixed bottom-5 right-5 z-50 flex h-10 w-10 items-center justify-center rounded-full border border-[#E5EBF3] bg-white/90 text-[#1768F2] shadow-md transition hover:bg-white"
+        >
+          <FaArrowUp aria-hidden="true" size={14} />
+        </button>
+      )}
     </main>
   );
 };
