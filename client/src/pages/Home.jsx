@@ -497,7 +497,7 @@ const Home = () => {
         </p>
       </section>
 
-      <footer className="mt-4 border-t border-[#E5EBF3] px-4 py-5 text-center text-xs text-[#71809A]">
+      <footer className="mt-4 border-t border-[#E5EBF3] px-4 py-5 text-center text-xs text-[#71809A] transition-colors duration-300 hover:text-[#1768F2]">
         © 2026 QueueLess. All rights reserved.
       </footer>
 
