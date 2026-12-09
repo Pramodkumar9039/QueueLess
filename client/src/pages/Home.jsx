@@ -206,6 +206,15 @@ const Home = () => {
 
   return (
     <main className="w-full min-w-0">
+      <style>{`
+        header nav > a:first-child {
+          transition: transform 200ms ease, opacity 200ms ease;
+        }
+
+        header nav > a:first-child:hover {
+          transform: scale(1.03);
+        }
+      `}</style>
 
       <div className="w-full overflow-hidden rounded-xl border border-[#E5EBF3] bg-white shadow-sm">
 
