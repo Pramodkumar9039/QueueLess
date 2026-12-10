@@ -300,7 +300,11 @@ const AuthPage = ({ initialTab = "login" }) => {
             <button
               type="submit"
               disabled={loading}
-              className="h-9 w-full rounded-lg bg-[#1769ee] text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#125bd7] disabled:cursor-not-allowed disabled:opacity-60"
+              className={`h-9 w-full rounded-lg bg-[#1769ee] text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#125bd7] disabled:cursor-not-allowed disabled:opacity-60 ${
+                isLogin
+                  ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769ee]/40 focus-visible:ring-offset-2"
+                  : ""
+              }`}
             >
               {loading
                 ? isLogin
