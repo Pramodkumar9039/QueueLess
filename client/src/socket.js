@@ -20,6 +20,8 @@ const setSocketStatus = (status) => {
 
 export const getSocketStatus = () => socketStatus;
 
+export const getSocket = () => socket;
+
 export const subscribeSocketStatus = (listener) => {
   socketStatusListeners.add(listener);
   return () => socketStatusListeners.delete(listener);

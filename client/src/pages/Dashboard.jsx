@@ -3,9 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import { getSocket } from "../socket";
+import useSocketStatus from "../hooks/useSocketStatus";
 
 const Dashboard = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, token, isAuthenticated } = useAuth();
+  const socketStatus = useSocketStatus();
   const location = useLocation();
 
   const {
@@ -206,6 +209,75 @@ const Dashboard = () => {
 
     return () => clearInterval(intervalId);
   }, [isAuthenticated, refreshDashboard]);
+
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      !token ||
+      !currentQueueId ||
+      socketStatus !== "connected"
+    ) {
+      return undefined;
+    }
+
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      return undefined;
+    }
+
+    const queueId = String(currentQueueId);
+
+    const joinQueue = () => {
+      socket.emit("queue:join", queueId, (response) => {
+        if (!response?.success) {
+          console.warn(
+            "Unable to join the queue socket room:",
+            response?.error?.message || "Join acknowledgement failed"
+          );
+        }
+      });
+    };
+
+    joinQueue();
+
+    const handleQueueEvent = (payload) => {
+      if (
+        payload &&
+        String(payload.queueId) === queueId
+      ) {
+        refreshDashboard(false);
+      }
+    };
+
+    const socketEvents = [
+      "token:created",
+      "token:called",
+      "token:completed",
+      "queue:status_changed",
+    ];
+
+    socketEvents.forEach((eventName) => {
+      socket.on(eventName, handleQueueEvent);
+    });
+    socket.on("connect", joinQueue);
+
+    return () => {
+      socket.off("connect", joinQueue);
+      socketEvents.forEach((eventName) => {
+        socket.off(eventName, handleQueueEvent);
+      });
+
+      if (socket.connected) {
+        socket.emit("queue:leave", queueId, () => {});
+      }
+    };
+  }, [
+    isAuthenticated,
+    token,
+    currentQueueId,
+    socketStatus,
+    refreshDashboard,
+  ]);
 
   if (!isAuthenticated) {
     return (
